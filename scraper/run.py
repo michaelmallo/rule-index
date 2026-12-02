@@ -8,13 +8,13 @@ import sys
 from pathlib import Path
 
 from config import (
-    DEFAULT_DATA_JSON_PATH,
+    DEFAULT_DB_CHUNKS_DIR,
     DEFAULT_DB_PATH,
     DEFAULT_MAX_REPOS_PER_TARGET,
     DEFAULT_PER_PAGE,
     DEFAULT_SIMILARITY_THRESHOLD,
     DEFAULT_SKIP_WITHIN_EXECUTIONS,
-    DEFAULT_WEB_JSON_PATH,
+    DEFAULT_WEB_DATA_DIR,
     LANGUAGE_SHARDS,
 )
 from database import RuleDatabase
@@ -22,6 +22,7 @@ from distiller import RawRuleObservation, SemanticEmbedder, distill_observations
 from github_client import GitHubRuleScraper, ScrapedFile
 from parser import extract_rules
 from seed_data import SAMPLE_SCRAPED_FILES, build_seed_rules
+from storage import reassemble_database, split_database
 from translator import EnglishNormalizer
 
 logging.basicConfig(
@@ -57,7 +58,9 @@ def files_to_observations(
 def run_pipeline(
     mode: str,
     db_path: Path,
-    json_outputs: list[Path],
+    json_outputs: list[Path] | None = None,
+    db_chunks_dir: Path | None = None,
+    web_data_dir: Path | None = None,
     max_repos_per_target: int = DEFAULT_MAX_REPOS_PER_TARGET,
     per_page: int = DEFAULT_PER_PAGE,
     skip_within_executions: int = DEFAULT_SKIP_WITHIN_EXECUTIONS,
@@ -65,7 +68,11 @@ def run_pipeline(
     similarity_threshold: float = DEFAULT_SIMILARITY_THRESHOLD,
     use_llm: bool = False,
 ) -> dict:
-    """Execute the requested scraper/distillation mode and export JSON."""
+    """Execute the requested scraper/distillation mode and export chunked or single-file outputs."""
+    if db_chunks_dir is not None and mode in ("live", "normalize", "pack"):
+        if reassemble_database(db_chunks_dir, db_path):
+            logger.info("Reassembled SQLite database %s from %s", db_path, db_chunks_dir)
+
     with RuleDatabase(db_path) as db:
         normalizer = EnglishNormalizer(conn=db.conn)
         try:
@@ -73,6 +80,8 @@ def run_pipeline(
                 seed_rules = build_seed_rules()
                 logger.info("Seeding database with %d canonical rules...", len(seed_rules))
                 db.upsert_canonical_rules(seed_rules)
+            elif mode == "pack":
+                logger.info("Packing existing database and exporting chunked JSON dataset...")
             elif mode == "normalize":
                 logger.info("Normalizing all existing database records to English...")
                 norm_stats = db.normalize_existing_records(normalizer)
@@ -182,15 +191,37 @@ def run_pipeline(
             else:
                 raise ValueError(f"Unsupported mode: {mode}")
 
-            payload = db.export_json(json_outputs)
-            logger.info(
-                "Exported %d canonical rules to: %s",
-                payload["stats"]["total_rules"],
-                ", ".join(str(p) for p in json_outputs),
-            )
-            return payload
+            if json_outputs:
+                result = db.export_json(json_outputs)
+                logger.info(
+                    "Exported %d canonical rules to: %s",
+                    result["stats"]["total_rules"],
+                    ", ".join(str(p) for p in json_outputs),
+                )
+            else:
+                target_web_dir = web_data_dir or DEFAULT_WEB_DATA_DIR
+                result = db.export_chunked_dataset(target_web_dir)
+                logger.info(
+                    "Exported %d canonical rules across %d JSON chunks in %s",
+                    result["stats"]["total_rules"],
+                    len(result["chunks"]),
+                    target_web_dir,
+                )
         finally:
             normalizer.close()
+
+    if db_chunks_dir is not None and mode in ("live", "seed", "normalize", "pack"):
+        db_manifest = split_database(db_path, db_chunks_dir)
+        logger.info(
+            "Split %s (%.2f MB) into %d gzip chunk(s) (%.2f MB total) in %s",
+            db_path.name,
+            db_manifest["uncompressed_bytes"] / (1024 * 1024),
+            len(db_manifest["parts"]),
+            db_manifest["compressed_bytes"] / (1024 * 1024),
+            db_chunks_dir,
+        )
+
+    return result
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -199,9 +230,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--mode",
-        choices=("live", "seed", "sample", "normalize"),
+        choices=("live", "seed", "sample", "normalize", "pack"),
         default="live",
-        help="Pipeline mode: 'live' scrapes GitHub API, 'seed' loads seed data, 'sample' runs ETL on built-in sample files, 'normalize' normalizes existing DB records to English.",
+        help="Pipeline mode: 'live' scrapes GitHub API, 'seed' loads seed data, 'sample' runs ETL on built-in sample files, 'normalize' normalizes existing DB records to English, 'pack' splits DB and exports chunked JSON.",
     )
     parser.add_argument(
         "--db",
@@ -210,11 +241,23 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help=f"Path to SQLite database (default: {DEFAULT_DB_PATH})",
     )
     parser.add_argument(
+        "--db-chunks-dir",
+        type=Path,
+        default=None,
+        help=f"Directory for split compressed SQLite chunks (default: {DEFAULT_DB_CHUNKS_DIR} when using default DB).",
+    )
+    parser.add_argument(
+        "--web-data-dir",
+        type=Path,
+        default=DEFAULT_WEB_DATA_DIR,
+        help=f"Directory for chunked static JSON exports (default: {DEFAULT_WEB_DATA_DIR}).",
+    )
+    parser.add_argument(
         "--json-out",
         type=Path,
         action="append",
         dest="json_outputs",
-        help="Output JSON path (can be specified multiple times).",
+        help="Single-file JSON output path (bypasses chunked JSON export when specified).",
     )
     parser.add_argument(
         "--max-repos-per-target",
@@ -256,11 +299,15 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
-    json_outputs = args.json_outputs or [DEFAULT_DATA_JSON_PATH, DEFAULT_WEB_JSON_PATH]
+    db_chunks_dir = args.db_chunks_dir
+    if db_chunks_dir is None and args.db.resolve() == DEFAULT_DB_PATH.resolve():
+        db_chunks_dir = DEFAULT_DB_CHUNKS_DIR
     run_pipeline(
         mode=args.mode,
         db_path=args.db,
-        json_outputs=json_outputs,
+        json_outputs=args.json_outputs,
+        db_chunks_dir=db_chunks_dir,
+        web_data_dir=args.web_data_dir,
         max_repos_per_target=args.max_repos_per_target,
         per_page=args.per_page,
         skip_within_executions=args.skip_within_executions,

@@ -40,6 +40,18 @@ export interface RuleDataset {
   rules: CanonicalRule[];
 }
 
+export interface RuleChunkMeta {
+  file: string;
+  count: number;
+  bytes: number;
+}
+
+export interface RuleManifest {
+  generated_at: string;
+  stats: RuleDatasetStats;
+  chunks: RuleChunkMeta[];
+}
+
 export interface FilterState {
   query: string;
   agents: string[];

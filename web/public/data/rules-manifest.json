@@ -1,0 +1,48 @@
+{
+  "generated_at": "2026-12-02T12:13:54Z",
+  "stats": {
+    "total_rules": 57658,
+    "total_repos_indexed": 3610,
+    "agents_covered": [
+      "Universal",
+      "Claude",
+      "Cursor",
+      "Codex",
+      "Cline",
+      "Copilot",
+      "Windsurf",
+      "Gemini"
+    ],
+    "categories": [
+      "Code Style & Architecture",
+      "Testing & Verification",
+      "Git & Workflow",
+      "Security & Secrets",
+      "Tooling & Dependencies",
+      "Communication & Planning",
+      "Error Handling"
+    ]
+  },
+  "chunks": [
+    {
+      "file": "rules-part-000.json",
+      "count": 10782,
+      "bytes": 15728110
+    },
+    {
+      "file": "rules-part-001.json",
+      "count": 18738,
+      "bytes": 15727949
+    },
+    {
+      "file": "rules-part-002.json",
+      "count": 18827,
+      "bytes": 15728009
+    },
+    {
+      "file": "rules-part-003.json",
+      "count": 9311,
+      "bytes": 7757011
+    }
+  ]
+}

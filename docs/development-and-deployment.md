@@ -56,7 +56,10 @@ python scraper/run.py --mode sample --db sample.tmp.db --json-out sample.tmp.jso
 # 3. Normalize mode — normalize any existing non-English rows in data/rules.db and re-export JSON
 python scraper/run.py --mode normalize
 
-# 4. Live mode — run a real GitHub Code Search scrape (auto-rotates language shard & skips recent repos)
+# 4. Pack mode — re-export chunked JSON and re-split data/rules.db into data/db/ without scraping
+python scraper/run.py --mode pack
+
+# 5. Live mode — run a real GitHub Code Search scrape (auto-rotates language shard & skips recent repos)
 GITHUB_TOKEN=ghp_your_token python scraper/run.py --mode live
 ```
 
@@ -64,9 +67,11 @@ GITHUB_TOKEN=ghp_your_token python scraper/run.py --mode live
 
 | Flag | Default | Description |
 | :--- | :--- | :--- |
-| `--mode` | `live` | `live`, `seed`, `sample`, or `normalize` |
-| `--db` | `data/rules.db` | Path to SQLite database |
-| `--json-out` | `data/rules.json` & `web/public/data/rules.json` | Output JSON path (repeatable) |
+| `--mode` | `live` | `live`, `seed`, `sample`, `normalize`, or `pack` |
+| `--db` | `data/rules.db` | Local SQLite working database (auto-reassembled from `data/db/` and re-split after runs) |
+| `--db-chunks-dir` | `data/db` | Directory storing compressed `<= 25 MiB` SQLite chunks and `manifest.json` |
+| `--web-data-dir` | `web/public/data` | Output directory for `rules-manifest.json` and `<= 15 MiB` `rules-part-*.json` chunks |
+| `--json-out` | *(chunked web export)* | Optional single-file JSON export path (repeatable; e.g., for `--mode sample`) |
 | `--max-repos-per-target` | `25` | Max newly fetched files per target filename in `live` mode |
 | `--per-page` | `100` | GitHub Code Search results per page (1–100) |
 | `--skip-within-executions` | `168` | Skip repos scraped within the last `N` executions (7 days at hourly cadence) |
@@ -84,7 +89,7 @@ npm install
 npm run dev
 ```
 
-Vite serves the app locally at `http://localhost:5173/rule-index/` and loads `web/public/data/rules.json`.
+Vite serves the app locally at `http://localhost:5173/rule-index/` and progressively loads `web/public/data/rules-manifest.json` and its `rules-part-*.json` chunks.
 
 To verify TypeScript types and build the production bundle:
 
@@ -116,8 +121,8 @@ npm run preview    # previews the production build locally
 ### Workflow Stages
 1. **`scrape-and-build` job** (`timeout-minutes: 45`, `permissions: contents: write, pages: write, id-token: write`):
    - Checks out full git history (`fetch-depth: 0`) and installs cached Python dependencies.
-   - Runs `python scraper/run.py --mode live` (automatically appending `--llm-canonicalize` if any LLM API key secret is configured).
-   - Stages `data/rules.db`, `data/rules.json`, and `web/public/data/rules.json`, committing and pushing **only** if `git diff --cached --quiet` detects changes.
+   - Runs `python scraper/run.py --mode live` (which automatically reassembles `data/rules.db` from `data/db/`, runs the scrape/distillation, exports `<= 15 MiB` JSON chunks to `web/public/data/`, and splits `data/rules.db` back into `<= 25 MiB` gzip chunks in `data/db/`, automatically appending `--llm-canonicalize` if any LLM API key secret is configured).
+   - Stages `data/db/` and `web/public/data/` (`git add -A data/db web/public/data`), committing and pushing **only** if `git diff --cached --quiet` detects changes.
    - Installs Node 22 dependencies (`npm ci`), builds `web/dist`, and uploads the Pages artifact via `actions/upload-pages-artifact@v5`.
 2. **`deploy` job**:
    - Deploys `web/dist` to the `github-pages` environment using `actions/deploy-pages@v5`.
@@ -140,7 +145,7 @@ To enable LLM-polished canonical rule titles and summaries during clustering, ad
 
 ## 6. Maintenance & Troubleshooting
 
-- **Cleaning historical non-English entries**: Run `python scraper/run.py --mode normalize` to normalize any non-English rows in `data/rules.db` and re-export both JSON files.
+- **Cleaning historical non-English entries**: Run `python scraper/run.py --mode normalize` to normalize any non-English rows in `data/rules.db`, re-export chunked JSON to `web/public/data/`, and re-split `data/db/`.
 - **Adjusting discovery speed vs. rate limits**: Tune `DEFAULT_MAX_REPOS_PER_TARGET` and `DEFAULT_SKIP_WITHIN_EXECUTIONS` in `scraper/config.py`. Keep `9 × max_repos_per_target × 2` safely under GitHub Actions' 1,000 REST requests/hour limit.
 - **Inspecting SQLite state**:
   ```bash

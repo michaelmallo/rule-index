@@ -8,8 +8,10 @@ from pathlib import Path
 ROOT_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT_DIR / "data"
 DEFAULT_DB_PATH = DATA_DIR / "rules.db"
+DEFAULT_DB_CHUNKS_DIR = DATA_DIR / "db"
 DEFAULT_DATA_JSON_PATH = DATA_DIR / "rules.json"
-DEFAULT_WEB_JSON_PATH = ROOT_DIR / "web" / "public" / "data" / "rules.json"
+DEFAULT_WEB_DATA_DIR = ROOT_DIR / "web" / "public" / "data"
+DEFAULT_WEB_JSON_PATH = DEFAULT_WEB_DATA_DIR / "rules.json"
 
 ALL_AGENTS = [
     "Universal",

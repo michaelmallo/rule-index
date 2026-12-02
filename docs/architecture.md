@@ -22,8 +22,9 @@ rule-index/
 │   └── workflows/
 │       └── update-and-deploy.yml   # Hourly scrape, commit, build & GitHub Pages deployment
 ├── data/
-│   ├── rules.db                    # Persistent SQLite database (state, deduplication, cache)
-│   └── rules.json                  # Canonical dataset snapshot committed to the repo
+│   └── db/
+│       ├── manifest.json           # SHA-256 & part list for lossless SQLite reassembly
+│       └── rules.db.gz.part*       # Gzip-compressed SQLite chunks (<= 25 MiB each)
 ├── docs/
 │   ├── user-guide.md               # End-user guide for the RuleIndex web app
 │   ├── architecture.md             # This document
@@ -36,15 +37,18 @@ rule-index/
 │   ├── translator.py               # Language detection & cached English normalization
 │   ├── distiller.py                # Embeddings, cosine clustering, scoring, optional LLM hook
 │   ├── database.py                 # SQLite schema, migrations, upserts, JSON exporter
+│   ├── storage.py                  # Lossless SQLite gzip chunking & chunked JSON exporter
+│   ├── test_storage.py             # Unit tests for DB/JSON splitting & SHA-256 reassembly
 │   ├── seed_data.py                # Initial seed dataset & offline sample files
-│   ├── run.py                      # CLI entrypoint (--mode live|seed|sample|normalize)
+│   ├── run.py                      # CLI entrypoint (--mode live|seed|sample|normalize|pack)
 │   └── requirements.txt            # Python dependencies
 ├── web/
 │   ├── public/
 │   │   ├── favicon.svg             # Matching brand tab icon
 │   │   ├── og-preview.png          # 1200x630 branded Open Graph / social preview image
 │   │   └── data/
-│   │       └── rules.json          # Static dataset served by Vite / GitHub Pages
+│   │       ├── rules-manifest.json # Dataset stats & ordered chunk manifest
+│   │       └── rules-part-*.json   # Minified JSON rule chunks (<= 15 MiB each)
 │   ├── src/
 │   │   ├── components/
 │   │   │   ├── FilterPanel.tsx     # Reusable Minimum Adoption, Agent & Category filter UI
