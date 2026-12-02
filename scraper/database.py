@@ -10,6 +10,7 @@ from typing import Iterable
 
 from config import ALL_AGENTS, ALL_CATEGORIES
 from distiller import CanonicalRule, RawRuleObservation, RuleExample
+from storage import JSON_CHUNK_MAX_BYTES, export_chunked_json
 from translator import EnglishNormalizer, is_english
 
 
@@ -431,8 +432,8 @@ class RuleDatabase:
 
         return stats
 
-    def export_json(self, output_paths: Iterable[Path]) -> dict:
-        """Export the canonical rules dataset to one or more JSON files."""
+    def build_export_payload(self) -> dict:
+        """Build the in-memory export payload for all canonical rules."""
         rules = self.fetch_canonical_rules()
         repo_count_row = self.conn.execute(
             """
@@ -445,7 +446,7 @@ class RuleDatabase:
         ).fetchone()
         indexed_repos = int(repo_count_row["cnt"]) if repo_count_row else 0
 
-        payload = {
+        return {
             "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "stats": {
                 "total_rules": len(rules),
@@ -480,6 +481,19 @@ class RuleDatabase:
                 for r in rules
             ],
         }
+
+    def export_chunked_dataset(
+        self,
+        output_dir: Path,
+        max_chunk_bytes: int = JSON_CHUNK_MAX_BYTES,
+    ) -> dict:
+        """Export the canonical rules dataset as <= max_chunk_bytes JSON parts + manifest."""
+        payload = self.build_export_payload()
+        return export_chunked_json(payload, output_dir=output_dir, max_chunk_bytes=max_chunk_bytes)
+
+    def export_json(self, output_paths: Iterable[Path]) -> dict:
+        """Export the canonical rules dataset to one or more single JSON files."""
+        payload = self.build_export_payload()
 
         compact_serialized = json.dumps(payload, separators=(",", ":"), ensure_ascii=False)
         pretty_serialized = json.dumps(payload, indent=2, ensure_ascii=False) + "\n"

@@ -20,3 +20,9 @@ Thumbs.db
 # Temporary test artifacts
 *.tmp.db
 *.tmp.json
+*.tmp.gz
+
+# Monolithic generated data files (tracked in Git as <=25MB chunks under data/db/ and web/public/data/rules-part-*.json)
+data/rules.db
+data/rules.json
+web/public/data/rules.json
