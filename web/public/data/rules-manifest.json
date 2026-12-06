@@ -1,8 +1,8 @@
 {
-  "generated_at": "2026-12-06T03:09:41Z",
+  "generated_at": "2026-12-06T13:15:05Z",
   "stats": {
-    "total_rules": 72719,
-    "total_repos_indexed": 5093,
+    "total_rules": 74300,
+    "total_repos_indexed": 5193,
     "agents_covered": [
       "Universal",
       "Claude",
@@ -26,28 +26,28 @@
   "chunks": [
     {
       "file": "rules-part-000.json",
-      "count": 9462,
-      "bytes": 15728227
+      "count": 9306,
+      "bytes": 15728532
     },
     {
       "file": "rules-part-001.json",
-      "count": 17240,
-      "bytes": 15728033
+      "count": 16886,
+      "bytes": 15728475
     },
     {
       "file": "rules-part-002.json",
-      "count": 18797,
-      "bytes": 15727954
+      "count": 18809,
+      "bytes": 15727940
     },
     {
       "file": "rules-part-003.json",
-      "count": 18856,
-      "bytes": 15728130
+      "count": 18819,
+      "bytes": 15728320
     },
     {
       "file": "rules-part-004.json",
-      "count": 8364,
-      "bytes": 6945838
+      "count": 10480,
+      "bytes": 8706032
     }
   ]
 }
