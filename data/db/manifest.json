@@ -1,9 +1,9 @@
 {
   "version": 1,
   "compression": "gzip",
-  "sha256": "d8f281bbc801d132410b1729bbb164d8659116a172e5f018777b7a32529f7bda",
-  "uncompressed_bytes": 124809216,
-  "compressed_bytes": 32515753,
+  "sha256": "ce837dfdd74722e375b2afc684bd497de1d0ccdb1b4cda0346acc115c823afc2",
+  "uncompressed_bytes": 128733184,
+  "compressed_bytes": 33559954,
   "max_chunk_bytes": 26214400,
   "parts": [
     {
@@ -12,7 +12,7 @@
     },
     {
       "file": "rules.db.gz.part001",
-      "bytes": 6301353
+      "bytes": 7345554
     }
   ]
 }
